@@ -1,0 +1,9 @@
+{
+  "source": "../engineering-standards",
+  "target_dir": "docs/agents/shared",
+  "standards": [
+    "git-and-ci-hygiene.md",
+    "ux-laws.md",
+    "writing-style.md"
+  ]
+}
