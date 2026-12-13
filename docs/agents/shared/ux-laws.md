@@ -1,4 +1,4 @@
-<!-- Managed by engineering-standards (source: standards/ux-laws.md, sha256: 45487b8e615a).
+<!-- Managed by engineering-core (source: standards/ux-laws.md, sha256: 45487b8e615a).
      Do not edit this copy directly; edit upstream and run sync_standards.py. -->
 
 # UX Laws & Multi-Viewport Audit for Web UI Changes

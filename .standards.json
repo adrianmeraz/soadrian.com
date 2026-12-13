@@ -1,5 +1,5 @@
 {
-  "source": "../engineering-standards",
+  "source": "../engineering-core",
   "target_dir": "docs/agents/shared",
   "standards": [
     "git-and-ci-hygiene.md",

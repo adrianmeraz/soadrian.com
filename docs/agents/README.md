@@ -4,7 +4,7 @@ Working rules for any coding agent or editor operating in this repository.
 
 ## Shared Standards (`docs/agents/shared/`)
 
-Vendored read-only copies synced from `engineering-standards` via [`.standards.json`](../../.standards.json). Edit upstream and run `sync_standards.py` rather than editing these copies directly.
+Vendored read-only copies synced from `engineering-core` via [`.standards.json`](../../.standards.json). Edit upstream and run `sync_standards.py` rather than editing these copies directly.
 
 | Rule file | Covers |
 | --- | --- |

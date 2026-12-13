@@ -1,4 +1,4 @@
-<!-- Managed by engineering-standards (source: standards/git-and-ci-hygiene.md, sha256: 1abd95bf968c).
+<!-- Managed by engineering-core (source: standards/git-and-ci-hygiene.md, sha256: 1abd95bf968c).
      Do not edit this copy directly; edit upstream and run sync_standards.py. -->
 
 # Git Hygiene, CI Watching & Billed Runner-Minute Optimization

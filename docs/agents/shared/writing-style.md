@@ -1,4 +1,4 @@
-<!-- Managed by engineering-standards (source: standards/writing-style.md, sha256: ac3a4871328e).
+<!-- Managed by engineering-core (source: standards/writing-style.md, sha256: ac3a4871328e).
      Do not edit this copy directly; edit upstream and run sync_standards.py. -->
 
 # Writing and Communication Style
