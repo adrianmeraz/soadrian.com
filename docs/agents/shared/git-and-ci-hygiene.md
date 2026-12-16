@@ -1,4 +1,4 @@
-<!-- Managed by engineering-core (source: standards/git-and-ci-hygiene.md, sha256: 1abd95bf968c).
+<!-- Managed by engineering-core (source: standards/git-and-ci-hygiene.md, sha256: 096125e41cbd).
      Do not edit this copy directly; edit upstream and run sync_standards.py. -->
 
 # Git Hygiene, CI Watching & Billed Runner-Minute Optimization
@@ -33,11 +33,18 @@ Universal Git, CI, and IDE-independence rules shared across repositories. Each r
 GitHub bills each hosted job separately and rounds each job's duration up to a whole minute. Optimize the sum of rounded job durations, not just wall-clock time.
 
 - Keep related validation in one job by default. Do not split backend, frontend, packaging, or infrastructure checks onto additional runners merely to finish sooner.
+- Skip builds, tests, and deployments on documentation-only and agent-rule updates by filtering workflow triggers with `paths-ignore` (such as `docs/**`, `**/*.md`, `.standards.json`, and `.kiro/**`) or explicit deployable `paths` allowlists. Keep `workflow_dispatch` available for manual runs, keep docs checked by automated tests (such as API contract docs) in scope, and account for any required branch-protection checks or release-gate checks that expect a run on a tagged commit.
 - On a shared runner, parallelize network-bound setup only when it reduces measured runtime. Run CPU-heavy test, coverage, type-check, lint, and build tasks sequentially when concurrency causes contention or crosses another billed-minute boundary.
 - Reuse tested artifacts in deployment jobs and avoid repeating checks that already passed for the same commit. Prefer eliminating duplicate work over adding runners.
 - Evaluate cache restore and save time as part of the billed job. Keep a cache only when repeated runs show it reduces rounded duration or materially improves reliability.
 - Before retaining a CI optimization, compare completed before/after runs and calculate rounded minutes per job. Treat faster wall time with higher or unchanged billed minutes as no cost win.
 - Never trigger extra pushes solely to benchmark CI. Collect timing evidence from an already authorized run and keep workflow experiments local until a push is explicitly requested.
+
+## Dependency Parity & Cache Safety in CI
+
+- Prevent dev-vs-prod dependency resolution drift. Promote the exact tested artifact or lockfile from CI into production deployments, or install both from the same locked dependency manifest rather than resolving floating specs independently at deploy time.
+- Hash every file that declares cached dependency specs in the cache key. If a workflow installs inline package specs while the cache key hashes only a manifest file, changing the inline specs restores stale cached packages unless the workflow file is hashed or the cache version is bumped.
+- Inspect newly resolved or bumped package versions in CI logs and lockfile diffs. Treat an unexpected major version jump as a release-gate signal that requires real import and contract verification against the packaged artifact before promotion.
 
 ## IDE Independence
 

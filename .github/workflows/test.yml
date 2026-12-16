@@ -2,8 +2,19 @@ name: test
 
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".standards.json"
+      - ".kiro/**"
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".standards.json"
+      - ".kiro/**"
+  workflow_dispatch:
 
 jobs:
   validate:

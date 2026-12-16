@@ -1,4 +1,4 @@
-<!-- Managed by engineering-core (source: standards/writing-style.md, sha256: ac3a4871328e).
+<!-- Managed by engineering-core (source: standards/writing-style.md, sha256: 7e186b3b85e5).
      Do not edit this copy directly; edit upstream and run sync_standards.py. -->
 
 # Writing and Communication Style
@@ -18,7 +18,7 @@ Write plainly and directly when drafting messages for another person.
 - Skip greeting and sign-off padding. Lead with the substance.
 - Avoid decorative bold or section headers in a short message to a person. Use plain text and numbered points. Headings and bold are fine in structured documents such as documentation or ticket descriptions.
 - Avoid hedging or softeners such as "no rush on it", "just a thought", or "I'd love to". State the point plainly.
-- Prefer direct phrasing ("Let's settle this with Kevin", not "Can we maybe settle this with Kevin?").
+- Prefer direct phrasing ("Let's finalize the schedule with the platform team", not "Can we maybe finalize the schedule with the platform team?").
 - Keep sentences short and factual without filler reassurance. Direct means plain and clear, not curt or demanding.
 
 ## Still Allowed
@@ -36,6 +36,6 @@ Avoid: "Volume is low — a few messages per user per day; bounces are handled a
 
 Prefer: "Volume is low, a few messages per user per day. Bounces are handled by disabling the affected channel."
 
-Avoid: "Hi Christina, this has been really helpful. Last thing, no rush on it. Is there a reason Chuck is 1.5 percent and David is 6 percent? Not questioning it at all."
+Avoid: "Hi team, this has been really helpful. Last thing, no rush on it. Is there a reason Plan A is 1.5 percent and Plan B is 6 percent? Not questioning it at all."
 
-Prefer: "Is there a reason Chuck is 1.5 percent and David is 6 percent? Understanding how those numbers are set will help me sanity-check them later."
+Prefer: "Is there a reason Plan A is 1.5 percent and Plan B is 6 percent? Understanding how those numbers are set will help me sanity-check them later."

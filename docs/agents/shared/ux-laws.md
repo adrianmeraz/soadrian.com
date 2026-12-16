@@ -1,9 +1,9 @@
-<!-- Managed by engineering-core (source: standards/ux-laws.md, sha256: 45487b8e615a).
+<!-- Managed by engineering-core (source: standards/ux-laws.md, sha256: 129bb810466d).
      Do not edit this copy directly; edit upstream and run sync_standards.py. -->
 
 # UX Laws & Multi-Viewport Audit for Web UI Changes
 
-Distilled from https://lawsofux.com/ and applied to every change to web UI templates, stylesheets, client scripts, or server code that changes what a page displays.
+Distilled from https://lawsofux.com/ and applied to every change to web UI templates, stylesheets, client scripts, server code that changes what a page displays, and interactive bot or CLI command surfaces.
 
 ## Feedback and State
 
@@ -14,6 +14,7 @@ Distilled from https://lawsofux.com/ and applied to every change to web UI templ
 - **Peak-End Rule.** Finish every action with a clear result (done, failed and why, what to do next), never silence or a vanished spinner.
 - **Flow.** Do not interrupt active typing, reading, or running work with unexpected modals, input resets, or layout jumps. Keep button labels and dimensions stable while busy so control rows do not shift.
 - **Skeletons on first load only.** Show shape-matched skeleton placeholders mirroring the eventual cards, rows, or preview blocks while a panel has no data yet so initial loading is obvious and the layout does not jump. On subsequent refreshes when content is already displayed, keep existing cards and rows visible and show the busy state on the Refresh control (and an inline status if needed). Never wipe rendered content back to skeletons.
+- **Never conflate transient errors with empty or disconnected state.** Reserve empty-state and onboarding prompts strictly for confirmed absence (such as HTTP `404` or an empty collection). On `5xx`, timeout, or network failures, keep already-loaded content intact or show a retryable error state that states clearly that saved data and existing connections are unchanged.
 
 ## Choices and Content
 
@@ -40,6 +41,13 @@ Distilled from https://lawsofux.com/ and applied to every change to web UI templ
 - **Monospace values, body-font labels and prose.** Put exact, scannable, comparable, or copyable values (numbers, latencies, counts, timestamps, clock windows, IPs, hostnames, IDs, flags, paths, fingerprints, policies) in monospace (`var(--mono)` / `.mono-value`). Keep labels (`<dt>`, `<th>`), explanations, and guidance in the body font. Never wrap prose paragraphs in monospace.
 - **Match the scope of the surface.** A single-item card or dialog shows facts for that item, not repeated global summaries or boilerplate.
 - **Wrap instead of truncating.** Every fact row, chip, and control must stack or wrap cleanly at `390 px` with `overflow-wrap: anywhere` and zero horizontal scrolling.
+
+## Command Menus, Help Lists, and Chat-Bot UX
+
+- **Strict alphabetical command ordering (`A` to `Z`).** Keep registered slash-command menus (for example Telegram `setMyCommands`, Slack or Discord command catalogs, and CLI subcommand registries), `/help` command listings, and command reference lists in strict alphabetical `A` to `Z` order with zero duplicates. Keep registered menus and `/help` listings in lockstep, guard ordering with an automated test, and sync every active client scope (such as default and private-chat scopes) so stale client caches do not override the sorted menu.
+- **Prefer native client interactions over custom boilerplate.** In chat-bot interfaces, use native platform affordances wherever supported. Send native typing, upload, and recording chat actions instead of noisy progress messages, support native message editing and reactions instead of redundant receipt spam, and honor native reply or thread context instead of manual target ID prompts.
+- **Preserve strict FIFO order with per-item cancellation.** For rapid-fire user submissions (text replies, media uploads, voice notes, or queued jobs), deliver items in exact arrival order even when background downloads or transcodes finish at different speeds. Once more than one item is queued, display every queued item with a distinct label and allow individual cancellation of any active or queued item without stalling later items.
+- **Telegram bots.** For Telegram-specific capabilities (private-chat Threaded Mode forum topics, `sendChatAction`, `edited_message`, reactions, albums, multi-scope `setMyCommands`, and polling resilience), follow `telegram-bot-ux.md`.
 
 ## Mandatory Multi-Viewport Audit Checklist
 
