@@ -25,7 +25,24 @@ jobs:
       name: prod
       url: https://soadrian.com
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Detect infrastructure changes
+        id: changes
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only HEAD~1 HEAD || true)
+          if echo "$CHANGED" | grep -qE '^infrastructure/' && echo "$CHANGED" | grep -qvE '^infrastructure/.*\.md$|^$'; then
+            echo "infra=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "infra=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -37,9 +54,17 @@ jobs:
         with:
           terraform_version: "1.9.5"
 
+      - name: Cache Terraform providers
+        uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: tf-providers-${{ runner.os }}-1.9.5-${{ hashFiles('infrastructure/**/.terraform.lock.hcl') }}
+
       - name: Initialize Terraform
         working-directory: infrastructure/environments/prod
         run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
           terraform init -input=false \
             -backend-config="bucket=soadrian-com-tfstate" \
             -backend-config="key=prod/terraform.tfstate" \
@@ -47,16 +72,35 @@ jobs:
             -backend-config="region=us-east-1"
 
       - name: Apply infrastructure
+        if: steps.changes.outputs.infra == 'true'
         working-directory: infrastructure/environments/prod
-        run: terraform apply -input=false -auto-approve
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          terraform plan -detailed-exitcode -parallelism=20 -input=false -no-color -out=tfplan.bin | tee plan.txt
+          PLAN_RC=${PIPESTATUS[0]}
+          set -e
+          if [[ "$PLAN_RC" -eq 0 ]]; then
+            echo "No infrastructure changes needed; skipping terraform apply."
+            exit 0
+          elif [[ "$PLAN_RC" -ne 2 ]]; then
+            exit "$PLAN_RC"
+          fi
+          if grep -E "Plan: [0-9]+ to add, [0-9]+ to change, [1-9][0-9]* to destroy" plan.txt; then
+            echo "Aborted Terraform apply: plan requested resource destruction." >&2
+            exit 1
+          fi
+          terraform apply -parallelism=20 -input=false -auto-approve tfplan.bin
 
       - name: Read deployment targets
         id: terraform
         working-directory: infrastructure/environments/prod
         shell: bash
         run: |
-          echo "bucket=$(terraform output -raw site_bucket_name)" >> "$GITHUB_OUTPUT"
-          echo "distribution=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_OUTPUT"
+          outputs="$(terraform output -json)"
+          echo "bucket=$(jq -r '.site_bucket_name.value' <<<"$outputs")" >> "$GITHUB_OUTPUT"
+          echo "distribution=$(jq -r '.cloudfront_distribution_id.value' <<<"$outputs")" >> "$GITHUB_OUTPUT"
 
       - name: Upload site
         run: aws s3 sync dist "s3://${{ steps.terraform.outputs.bucket }}" --delete

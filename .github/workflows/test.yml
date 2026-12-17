@@ -20,7 +20,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check required files
         run: test -s dist/index.html && test -s dist/styles.css && test -s dist/script.js
       - name: Check internal asset references
@@ -31,16 +31,20 @@ jobs:
       - name: Reject accidental secrets
         run: |
           ! grep -RIE '(AKIA[0-9A-Z]{16}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY)' . --exclude-dir=.git
-
-  terraform:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.9.5"
-      - run: terraform fmt -check -recursive infrastructure
-      - run: terraform -chdir=infrastructure init -backend=false
-      - run: terraform -chdir=infrastructure validate
-      - run: terraform -chdir=infrastructure/environments/prod init -backend=false
-      - run: terraform -chdir=infrastructure/environments/prod validate
+      - name: Cache Terraform providers
+        uses: actions/cache@v4
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: tf-providers-${{ runner.os }}-1.9.5-${{ hashFiles('infrastructure/**/.terraform.lock.hcl') }}
+      - name: Validate Terraform
+        run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"
+          terraform fmt -check -recursive infrastructure
+          terraform -chdir=infrastructure init -backend=false -input=false
+          terraform -chdir=infrastructure validate
+          terraform -chdir=infrastructure/environments/prod init -backend=false -input=false
+          terraform -chdir=infrastructure/environments/prod validate
