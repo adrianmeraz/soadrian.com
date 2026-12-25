@@ -1,0 +1,245 @@
+name: dependabot-auto-merge
+
+# Zero-secret, CI-gated auto-merge for ungrouped Dependabot patch and minor security PRs.
+# Job 1 never checks out PR code and writes a SHA-bound classification status so stale
+# labels from an earlier commit can never trigger an unsafe merge.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows:
+      - "test"
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Fetch Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          alert-lookup: false
+      - name: Classify security PR eligibility
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          ALLOWED_BRANCH: "main"
+          CLASS_CONTEXT: dependabot-auto-merge/class
+          DEP_GROUP: ${{ steps.meta.outputs.dependency-group }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+        run: |
+          set -euo pipefail
+          add_label() {
+            local label="$1"
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/labels" -f "labels[]=${label}" >/dev/null
+          }
+          remove_label() {
+            local label="$1"
+            gh api -X DELETE "repos/${REPO}/issues/${PR_NUMBER}/labels/${label}" >/dev/null 2>&1 || true
+          }
+          set_class_status() {
+            local desc="$1"
+            gh api -X POST "repos/${REPO}/statuses/${HEAD_SHA}"               -f "state=success"               -f "context=${CLASS_CONTEXT}"               -f "description=${desc}" >/dev/null
+          }
+          if [[ -n "$DEP_GROUP" ]]; then
+            echo "Grouped routine update (${DEP_GROUP}). Leaving for scheduled review."
+            remove_label "auto-merge-security"
+            set_class_status "routine"
+            exit 0
+          fi
+          if [[ "$BASE_BRANCH" != "$ALLOWED_BRANCH" ]]; then
+            echo "Base branch ${BASE_BRANCH} does not match allowed auto-merge branch ${ALLOWED_BRANCH}."
+            remove_label "auto-merge-security"
+            add_label "security-review-needed"
+            set_class_status "hold"
+            exit 0
+          fi
+          if [[ "$UPDATE_TYPE" == "version-update:semver-patch" ]] ||
+             [[ "$UPDATE_TYPE" == "version-update:semver-minor" ]]; then
+            EXISTING_LABELS=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" --jq '.[].name' || true)
+            if printf '%s\n' "$EXISTING_LABELS" | grep -qxE 'security-review-needed|do-not-merge'; then
+              echo "PR #${PR_NUMBER} carries a hold label. Recording hold status without clearing it."
+              remove_label "auto-merge-security"
+              set_class_status "hold"
+              exit 0
+            fi
+            echo "Eligible ungrouped security update (${UPDATE_TYPE})."
+            add_label "auto-merge-security"
+            set_class_status "eligible"
+          else
+            echo "Major or non-semver update (${UPDATE_TYPE:-unknown}). Holding for review."
+            remove_label "auto-merge-security"
+            add_label "security-review-needed"
+            set_class_status "hold"
+          fi
+
+  merge:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    steps:
+      - name: Verify checks and merge eligible security PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ALLOWED_BRANCH: "main"
+          SELF_WORKFLOW: dependabot-auto-merge
+          CLASS_CONTEXT: dependabot-auto-merge/class
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          repo = os.environ["REPO"]
+          head_sha = os.environ["HEAD_SHA"]
+          run_conclusion = os.environ["RUN_CONCLUSION"]
+          allowed_branch = os.environ["ALLOWED_BRANCH"]
+          self_workflow = os.environ["SELF_WORKFLOW"]
+          class_context = os.environ["CLASS_CONTEXT"]
+
+          def gh_paginated(endpoint, key=None):
+              out = subprocess.check_output(["gh", "api", "--paginate", "--slurp", endpoint], text=True)
+              pages = json.loads(out)
+              items = []
+              for page in pages:
+                  if key is None and isinstance(page, list):
+                      items.extend(page)
+                  elif key is not None and isinstance(page, dict):
+                      items.extend(page.get(key) or [])
+              return items
+
+          def set_review_needed(pr_number):
+              subprocess.run(
+                  ["gh", "api", "-X", "DELETE", f"repos/{repo}/issues/{pr_number}/labels/auto-merge-security"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              subprocess.run(
+                  [
+                      "gh", "api", "-X", "POST", f"repos/{repo}/issues/{pr_number}/labels",
+                      "-f", "labels[]=security-review-needed",
+                  ],
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
+
+          prs = gh_paginated(f"repos/{repo}/pulls?state=open&per_page=100")
+          matches = [
+              pr for pr in prs
+              if (pr.get("head") or {}).get("sha") == head_sha
+              and (pr.get("user") or {}).get("login") == "dependabot[bot]"
+              and str((pr.get("head") or {}).get("ref") or "").startswith("dependabot/")
+              and ((pr.get("head") or {}).get("repo") or {}).get("full_name") == repo
+          ]
+          if not matches:
+              print("No matching open Dependabot PR for head SHA.")
+              sys.exit(0)
+
+          check_runs = gh_paginated(f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100", key="check_runs")
+          statuses = gh_paginated(f"repos/{repo}/commits/{head_sha}/statuses?per_page=100")
+          latest_by_ctx = {}
+          for st in statuses:
+              ctx = st.get("context") or ""
+              if ctx and ctx not in latest_by_ctx:
+                  latest_by_ctx[ctx] = st
+
+          for pr in matches:
+              pr_num = pr["number"]
+              labels = {lb["name"] for lb in pr.get("labels") or []}
+              base_ref = (pr.get("base") or {}).get("ref") or ""
+              if "security-review-needed" in labels or "do-not-merge" in labels:
+                  print(f"PR #{pr_num} carries hold label. Skipping.")
+                  continue
+              if base_ref != allowed_branch:
+                  print(f"PR #{pr_num} targets {base_ref}, expected {allowed_branch}. Holding.")
+                  set_review_needed(pr_num)
+                  continue
+              if run_conclusion != "success":
+                  print(f"Triggering workflow concluded {run_conclusion} for PR #{pr_num}. Holding for review.")
+                  set_review_needed(pr_num)
+                  continue
+
+              cls_status = latest_by_ctx.get(class_context)
+              if not cls_status:
+                  print(f"PR #{pr_num} missing SHA-bound classification status {class_context}. Failing closed.")
+                  continue
+              if cls_status.get("state") != "success" or cls_status.get("description") != "eligible":
+                  print(f"PR #{pr_num} classification status is {cls_status.get('description')!r}. Skipping.")
+                  continue
+              if "auto-merge-security" not in labels:
+                  print(f"PR #{pr_num} does not carry auto-merge-security label. Skipping.")
+                  continue
+
+              ext_runs = [
+                  cr for cr in check_runs
+                  if cr.get("name") not in {"classify", "merge", self_workflow}
+                  and not str(cr.get("name", "")).startswith(f"{self_workflow} /")
+              ]
+              incomplete = [cr["name"] for cr in ext_runs if cr.get("status") != "completed"]
+              if incomplete:
+                  print(f"PR #{pr_num} has incomplete check runs: {incomplete}. Waiting.")
+                  continue
+              failed = [
+                  cr["name"] for cr in ext_runs
+                  if cr.get("conclusion") not in {"success", "skipped", "neutral"}
+              ]
+              if failed:
+                  print(f"PR #{pr_num} has failed check runs: {failed}. Holding for review.")
+                  set_review_needed(pr_num)
+                  continue
+              passed = [cr["name"] for cr in ext_runs if cr.get("conclusion") == "success"]
+              if not passed:
+                  print(f"PR #{pr_num} has zero passing external check runs. Failing closed.")
+                  continue
+
+              ext_statuses = [st for ctx, st in latest_by_ctx.items() if ctx != class_context]
+              bad_statuses = [st.get("context") for st in ext_statuses if st.get("state") != "success"]
+              if bad_statuses:
+                  print(f"PR #{pr_num} has non-success external commit statuses: {bad_statuses}. Not merging.")
+                  if any(st.get("state") in {"failure", "error"} for st in ext_statuses):
+                      set_review_needed(pr_num)
+                  continue
+
+              title = str(pr.get("title") or "Bump security dependency")
+              subprocess.run(
+                  [
+                      "gh", "api", "-X", "PUT", f"repos/{repo}/pulls/{pr_num}/merge",
+                      "-f", "merge_method=squash",
+                      "-f", f"sha={head_sha}",
+                      "-f", f"commit_title={title} (#{pr_num})",
+                  ],
+                  check=True,
+                  stdout=subprocess.DEVNULL,
+              )
+              print(f"Merged Dependabot security PR #{pr_num} at {head_sha}.")
+          PY

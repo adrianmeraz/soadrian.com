@@ -1,0 +1,35 @@
+# Managed vulnerability and dependency update policy.
+# Routine minor and patch updates are grouped with a supply-chain cooldown.
+# Security updates bypass cooldown and stay ungrouped so CI can auto-merge safely.
+version: 2
+updates:
+  - package-ecosystem: terraform
+    directories:
+      - "/infrastructure"
+      - "/infrastructure/environments/prod"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 5
+      semver-major-days: 14
+    groups:
+      routine-minor-and-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 5
+      semver-major-days: 14
+    groups:
+      routine-minor-and-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
